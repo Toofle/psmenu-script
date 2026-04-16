@@ -1,0 +1,29 @@
+[
+  {
+    "MenuItem": "Login Kubectl",
+    "Command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"$PSScriptRoot\\entities\\menu\\login-kubectl.ps1\""
+  },
+  {
+    "Folder": "Extras",
+    "Items": [
+      {
+        "MenuItem": "Extra Command",
+        "Command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"$PSScriptRoot\\entities\\menu\\command5\\extra.ps1\""
+      }
+    ]
+  },
+  {
+    "Folder": "Output",
+    "Items": [
+      {
+        "Folder": "Prog",
+        "Items": [
+          {
+            "MenuItem": "hello world",
+            "Command": "Write-Host 'Hello World'"
+          }
+        ]
+      }
+    ]
+  }
+]
