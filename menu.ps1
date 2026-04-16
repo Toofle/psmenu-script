@@ -15,6 +15,31 @@ The zero-based index of the currently selected menu item.
 .OUTPUT
 None
 #>
+function Render-MenuItem {
+    param(
+        [Parameter(Mandatory)]
+        [int]$Index,
+        [Parameter(Mandatory)]
+        [string]$Text,
+        [bool]$Selected = $false
+    )
+
+    $lineText = if ($Selected) { " > $Text " } else { "   $Text" }
+    $lineText = $lineText.PadRight([Console]::WindowWidth - 1)
+
+    [Console]::SetCursorPosition(0, $script:MenuStartLine + $Index)
+    if ($Selected) {
+        [Console]::BackgroundColor = 'White'
+        [Console]::ForegroundColor = 'Black'
+    } else {
+        [Console]::ResetColor()
+        [Console]::ForegroundColor = 'Gray'
+    }
+
+    [Console]::Write($lineText)
+    [Console]::ResetColor()
+}
+
 function Show-AuroraMenu {
     param(
         [Parameter(Mandatory)]
@@ -22,23 +47,52 @@ function Show-AuroraMenu {
         [int]$SelectedIndex = 0
     )
 
-    cls
-    Write-Host " Aurora Script Menu " -ForegroundColor Cyan
-    Write-Host " host:      " -NoNewline; Write-Host $env:COMPUTERNAME -ForegroundColor Yellow
-    Write-Host " user:      " -NoNewline; Write-Host $env:USERNAME -ForegroundColor Yellow
-    Write-Host ("-" * 42) -ForegroundColor DarkGray
+    $script:MenuStartLine = 5
+    [Console]::CursorVisible = $false
+    [Console]::Clear()
 
-    Write-Host " COMMAND" -ForegroundColor Green
+    [Console]::ForegroundColor = 'Cyan'
+    [Console]::WriteLine(' Aurora Script Menu ')
+    [Console]::ForegroundColor = 'White'
+    [Console]::Write(' host:      ')
+    [Console]::ForegroundColor = 'Yellow'
+    [Console]::WriteLine($env:COMPUTERNAME)
+    [Console]::ForegroundColor = 'White'
+    [Console]::Write(' user:      ')
+    [Console]::ForegroundColor = 'Yellow'
+    [Console]::WriteLine($env:USERNAME)
+    [Console]::ForegroundColor = 'DarkGray'
+    [Console]::WriteLine('-' * 42)
+    [Console]::ForegroundColor = 'Green'
+    [Console]::WriteLine(' COMMAND')
+    [Console]::ResetColor()
+
     for ($i = 0; $i -lt $Items.Count; $i++) {
-        if ($i -eq $SelectedIndex) {
-            Write-Host " > $($Items[$i]) " -BackgroundColor White -ForegroundColor Black
-        } else {
-            Write-Host "   $($Items[$i])"
-        }
+        Render-MenuItem -Index $i -Text $Items[$i] -Selected ($i -eq $SelectedIndex)
     }
 
-    Write-Host ("`n" + ("-" * 42)) -ForegroundColor DarkGray
-    Write-Host " [w] Up  [s] Down  [r] Run  [q] Quit " -BackgroundColor DarkGray
+    [Console]::SetCursorPosition(0, $script:MenuStartLine + $Items.Count)
+    [Console]::ForegroundColor = 'DarkGray'
+    [Console]::WriteLine('-' * 42)
+    [Console]::ResetColor()
+    [Console]::WriteLine(' [w] Up  [s] Down  [r] Run  [q] Quit ')
+}
+
+function Set-MenuSelection {
+    param(
+        [Parameter(Mandatory)]
+        [string[]]$Items,
+        [int]$OldIndex,
+        [int]$NewIndex
+    )
+
+    if ($OldIndex -ge 0 -and $OldIndex -lt $Items.Count) {
+        Render-MenuItem -Index $OldIndex -Text $Items[$OldIndex] -Selected $false
+    }
+
+    if ($NewIndex -ge 0 -and $NewIndex -lt $Items.Count) {
+        Render-MenuItem -Index $NewIndex -Text $Items[$NewIndex] -Selected $true
+    }
 }
 
 <#
@@ -316,6 +370,7 @@ function Start-Menu {
     $menuStack = @()
     $currentItems = $rootItems
     $selectedIndex = 0
+    $needsRedraw = $true
 
     while ($true) {
         $menuItems = $currentItems
@@ -334,12 +389,25 @@ function Start-Menu {
             return
         }
 
-        Show-AuroraMenu -Items $menuItems.Name -SelectedIndex $selectedIndex
+        if ($needsRedraw) {
+            Show-AuroraMenu -Items $menuItems.Name -SelectedIndex $selectedIndex
+            $needsRedraw = $false
+        }
+
         $input = Get-MenuInput
+        $previousIndex = $selectedIndex
 
         switch ($input) {
-            'w' { if ($selectedIndex -gt 0) { $selectedIndex-- } }
-            's' { if ($selectedIndex -lt $menuItems.Count - 1) { $selectedIndex++ } }
+            'w' {
+                if ($selectedIndex -gt 0) {
+                    $selectedIndex--
+                }
+            }
+            's' {
+                if ($selectedIndex -lt $menuItems.Count - 1) {
+                    $selectedIndex++
+                }
+            }
             'r' {
                 $item = $menuItems[$selectedIndex]
 
@@ -347,6 +415,7 @@ function Start-Menu {
                     $currentItems = $menuStack[-1]
                     $menuStack = $menuStack[0..($menuStack.Count - 2)]
                     $selectedIndex = 0
+                    $needsRedraw = $true
                     continue
                 }
 
@@ -355,16 +424,26 @@ function Start-Menu {
                         $menuStack += ,$currentItems
                         $currentItems = $item.Children
                         $selectedIndex = 0
+                        $needsRedraw = $true
                     } elseif ($item.Path) {
                         $menuStack += ,$currentItems
                         $currentItems = Get-MenuItems -MenuPath $item.Path
                         $selectedIndex = 0
+                        $needsRedraw = $true
                     }
                 } else {
                     Invoke-MenuItem -FilePath $item.Path -Command $item.Command
+                    $needsRedraw = $true
                 }
             }
-            'q' { cls; exit 0 }
+            'q' {
+                [Console]::Clear()
+                exit 0
+            }
+        }
+
+        if ($previousIndex -ne $selectedIndex) {
+            Set-MenuSelection -Items $menuItems.Name -OldIndex $previousIndex -NewIndex $selectedIndex
         }
     }
 }
